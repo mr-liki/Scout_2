@@ -53,7 +53,11 @@ async function loadShared() {
     if (!Array.isArray(data.portals)) throw new Error('Invalid saved list');
     cloudMode = true; portals = data.portals; localStorage.setItem(key, JSON.stringify(portals)); render();
     statusEl.textContent = portals.length ? 'Shared portal list loaded from Cloudflare. Ready to check.' : 'Shared portal list is empty. Import your localhost list or add a portal.';
-  } catch { render(); statusEl.textContent = portals.length ? 'Using the list saved in this browser. Cloud storage is not available here.' : 'Add a portal to begin. Cloud storage is not available here.'; }
+  } catch {
+    if (!['localhost', '127.0.0.1'].includes(location.hostname)) cloudMode = true;
+    render();
+    statusEl.textContent = cloudMode ? 'Cloud storage is not configured yet. Set up the PORTALS binding and ADMIN_KEY secret in Cloudflare.' : (portals.length ? 'Using the list saved in this browser. Cloud storage is not available in local preview.' : 'Add a portal to begin. Local preview saves the list in this browser.');
+  }
 }
 exportButton.addEventListener('click', () => {
   const file = new Blob([JSON.stringify(portals, null, 2)], { type: 'application/json' });
