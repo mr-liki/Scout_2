@@ -3,6 +3,8 @@ const portalsEl = document.querySelector('#portals');
 const resultsEl = document.querySelector('#results');
 const statusEl = document.querySelector('#status');
 const start = document.querySelector('#start');
+const exportButton = document.querySelector('#export');
+const importInput = document.querySelector('#import');
 let portals = [];
 try { const saved = JSON.parse(localStorage.getItem(key) || '[]'); if (Array.isArray(saved)) portals = saved.filter(p => p && typeof p.name === 'string' && typeof p.url === 'string').slice(0, 50); } catch {}
 function save() { localStorage.setItem(key, JSON.stringify(portals)); render(); }
@@ -16,8 +18,39 @@ function render() {
     info.append(name, link); row.append(info, remove); portalsEl.append(row);
   }
   start.disabled = !portals.length;
+  exportButton.disabled = !portals.length;
+  document.querySelector('#portal-count').textContent = `(${portals.length}/50)`;
   statusEl.textContent = portals.length ? 'Ready to check.' : 'Add a portal to begin.';
 }
+exportButton.addEventListener('click', () => {
+  const file = new Blob([JSON.stringify(portals, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url; link.download = 'government-job-portals.json';
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+importInput.addEventListener('change', async () => {
+  const file = importInput.files?.[0];
+  if (!file) return;
+  try {
+    if (file.size > 100000) throw new Error('The file is too large.');
+    const parsed = JSON.parse(await file.text());
+    if (!Array.isArray(parsed)) throw new Error('Choose a portal list exported from this tracker.');
+    const incoming = parsed.map(p => {
+      if (!p || typeof p.name !== 'string' || typeof p.url !== 'string') throw new Error('The file contains an invalid portal.');
+      const name = p.name.trim(); const url = new URL(p.url);
+      if (!name || name.length > 80 || url.protocol !== 'https:' || !url.hostname || p.url.length > 2048) throw new Error('The file contains an invalid portal.');
+      return { name, url: url.href };
+    });
+    const merged = [...portals];
+    for (const p of incoming) if (!merged.some(existing => existing.url === p.url)) merged.push(p);
+    if (merged.length > 50) throw new Error('The combined list exceeds 50 portals. Remove some portals first.');
+    const added = merged.length - portals.length;
+    portals = merged; save(); statusEl.textContent = `Imported ${added} portal${added === 1 ? '' : 's'}. Your list is saved in this browser.`;
+  } catch (error) { statusEl.textContent = `Import failed: ${error.message}`; }
+  finally { importInput.value = ''; }
+});
 document.querySelector('#add').addEventListener('submit', e => {
   e.preventDefault(); const name = document.querySelector('#name').value.trim(); let url;
   try { url = new URL(document.querySelector('#url').value.trim()); } catch { return; }
